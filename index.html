@@ -265,7 +265,6 @@
             color: var(--sub-text);
         }
 
-        /* --- SECTION BOX CONTROLLER --- */
         .section-container {
             margin-top: 24px;
             position: relative;
@@ -286,7 +285,7 @@
             border-radius: 4px;
         }
 
-        /* 4-Bar Grid Blueprint layout, applied per section */
+        /* 4-Bar Grid Blueprint layout */
         .grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -309,6 +308,14 @@
             background: var(--card-color);
             white-space: pre;
             transition: font-size 0.2s ease, height 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
+        }
+
+        /* --- QUARTER NOTE LOWER MATRIX CLASS --- */
+        /* Targets the 1/4 measure chords to render smaller dynamically */
+        .quarter-chord {
+            font-size: 0.75em;
+            opacity: 0.85;
+            margin-left: 12px;
         }
 
         .empty-message {
@@ -464,15 +471,12 @@
                     .replace(/alt/g, '7b13');
             }
 
-            // Fallback alphabet array for indexing section letters
             const sectionLetters = ["A", "B", "C", "D", "E"];
 
             if (song.Sections && Array.isArray(song.Sections)) {
                 song.Sections.forEach((section, index) => {
-                    // Pull out chords from the section segment text string
                     let rawText = (section.MainSegment && section.MainSegment.Chords) ? section.MainSegment.Chords : "";
                     
-                    // Grab any alternate endings appended to this specific section segment block
                     if (section.Endings && Array.isArray(section.Endings)) {
                         section.Endings.forEach(ending => {
                             if (ending.Chords) rawText += "|" + ending.Chords;
@@ -482,11 +486,9 @@
                     let measureArray = rawText.split('|').map(m => m.trim()).filter(m => m !== "");
                     if (measureArray.length === 0) return;
 
-                    // --- GENERATE CLEAN ISOLATED BLOCK WRAPPERS ---
                     const sectionWrapper = document.createElement('div');
                     sectionWrapper.className = 'section-container';
 
-                    // Set up the high-visibility boxed letter badge
                     const badgeLetter = section.Label || sectionLetters[index] || "A";
                     sectionWrapper.innerHTML = `
                         <div class="section-badge">${badgeLetter}</div>
@@ -495,7 +497,6 @@
 
                     const grid = sectionWrapper.querySelector('.grid');
 
-                    // Populate individual measure blocks inside this section's grid container
                     measureArray.forEach(measureText => {
                         const bar = document.createElement('div');
                         bar.className = 'measure';
@@ -505,7 +506,17 @@
                             bar.innerText = "/";
                         } else {
                             let processedChords = internalChords.map(stylize);
-                            bar.innerText = processedChords.length > 1 ? processedChords.join('  ') : processedChords[0];
+                            
+                            // --- RHYTHMIC COUNTER FALLBACK MATRIX ---
+                            if (processedChords.length === 3) {
+                                // If 3 chords are packed into a measure, force a 1/2, 1/4, 1/4 structural build
+                                bar.innerHTML = `${processedChords[0]}<span class="quarter-chord">${processedChords[1]}</span><span class="quarter-chord">${processedChords[2]}</span>`;
+                            } else if (processedChords.length > 1) {
+                                // Default spacing for half-measure pairs
+                                bar.innerText = processedChords.join('  ');
+                            } else {
+                                bar.innerText = processedChords[0];
+                            }
                         }
                         grid.appendChild(bar);
                     });
