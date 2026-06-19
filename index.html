@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jazz Chart Viewer Pro</title>
+    <style>
+        /* CSS Variables to handle the theme swapping seamlessly */
+        :root {
+            --bg-color: #fcfbf7;
+            --sidebar-color: #ffffff;
+            --card-color: #ffffff;
+            --text-color: #1a1a1a;
+            --sub-text: #555555;
+            --border-color: #222222;
+            --line-color: #e0e0e0;
+            --accent-color: #1a73e8;
+            --hover-color: #f1f3f5;
+            --active-color: #e8f0fe;
+            /* Real Book casual styling font fallback */
+            --chord-font: "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive, sans-serif;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #121212;
+            --sidebar-color: #1e1e1e;
+            --card-color: #1d1d1d;
+            --text-color: #e0e0e0;
+            --sub-text: #aaaaaa;
+            --border-color: #e0e0e0;
+            --line-color: #333333;
+            --accent-color: #8ab4f8;
+            --hover-color: #2d2d2d;
+            --active-color: #1a365d;
+        }
+
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        /* Sidebar UI */
+        .sidebar {
+            width: 300px;
+            background: var(--sidebar-color);
+            border-right: 1px solid var(--line-color);
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.3s ease, border-color 0.3s ease;
+        }
+
+        .search-box {
+            padding: 20px;
+            border-bottom: 1px solid var(--line-color);
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 10px;
+            background-color: var(--card-color);
+            color: var(--text-color);
+            border: 1px solid var(--line-color);
+            border-radius: 6px;
+            font-size: 1rem;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        .search-box input:focus {
+            border-color: var(--accent-color);
+        }
+
+        .song-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .song-item {
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--line-color);
+            cursor: pointer;
+            font-size: 1rem;
+            transition: background-color 0.15s;
+        }
+
+        .song-item:hover {
+            background-color: var(--hover-color);
+        }
+
+        .song-item.active {
+            background-color: var(--active-color);
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        /* Main Area */
+        .viewer {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .top-bar {
+            background: var(--sidebar-color);
+            padding: 15px 30px;
+            border-bottom: 1px solid var(--line-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: background-color 0.3s ease, border-color 0.3s ease;
+        }
+
+        .top-bar h2 {
+            margin: 0;
+            font-size: 1.3rem;
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .controls select {
+            padding: 8px 12px;
+            font-size: 1rem;
+            border-radius: 4px;
+            background-color: var(--card-color);
+            color: var(--text-color);
+            border: 1px solid var(--line-color);
+            cursor: pointer;
+        }
+
+        /* Zoom Utility Buttons */
+        .zoom-panel {
+            display: flex;
+            border: 1px solid var(--line-color);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .zoom-btn {
+            background: var(--card-color);
+            color: var(--text-color);
+            border: none;
+            padding: 8px 16px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.1s;
+        }
+
+        .zoom-btn:hover {
+            background: var(--hover-color);
+        }
+
+        .zoom-btn.divider {
+            border-right: 1px solid var(--line-color);
+        }
+
+        /* Dark Mode Switch Slider styling */
+        .theme-switch-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .theme-switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 26px;
+        }
+
+        .theme-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #ccc;
+            transition: .3s;
+            border-radius: 34px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: var(--accent-color);
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(24px);
+        }
+
+        .theme-label {
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        /* The Canvas Stage */
+        .chart-stage {
+            flex: 1;
+            padding: 40px;
+            overflow-y: auto;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .chart-card {
+            background: var(--card-color);
+            padding: 40px;
+            border: 1px solid var(--line-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            width: 100%;
+            max-width: 700px;
+            box-sizing: border-box;
+            transition: max-width 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 8px;
+            margin-bottom: 24px;
+            transition: border-color 0.3s ease;
+        }
+
+        .chart-header h1 {
+            margin: 0;
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+
+        .chart-header span {
+            font-size: 1rem;
+            color: var(--sub-text);
+        }
+
+        /* 4-Bar Grid Blueprint layout */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            border-top: 2px solid var(--border-color);
+            border-left: 2px solid var(--border-color);
+            transition: border-color 0.3s ease;
+        }
+
+        .measure {
+            border-right: 2px solid var(--border-color);
+            border-bottom: 2px solid var(--border-color);
+            height: 90px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--chord-font); /* Uses Real Book shorthand font styles */
+            font-size: 1.6rem;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            background: var(--card-color);
+            transition: font-size 0.2s ease, height 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
+        }
+
+        .empty-message {
+            text-align: center;
+            color: var(--sub-text);
+            font-size: 1.1rem;
+            margin-top: 40px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <div class="sidebar">
+        <div class="search-box">
+            <input type="text" id="searchBar" placeholder="Search jazz standards...">
+        </div>
+        <ul class="song-list" id="songList"></ul>
+    </div>
+
+    <!-- Viewer Viewport -->
+    <div class="viewer">
+        <div class="top-bar">
+            <h2 id="viewTitle">Jazz Vault Viewer</h2>
+            <div class="controls">
+                <!-- Dark Mode Slider Toggle -->
+                <div class="theme-switch-wrapper">
+                    <span class="theme-label">Dark Mode</span>
+                    <label class="theme-switch" for="checkbox">
+                        <input type="checkbox" id="checkbox" />
+                        <div class="slider"></div>
+                    </label>
+                </div>
+
+                <!-- Text Zoom Utility -->
+                <div class="zoom-panel">
+                    <button class="zoom-btn divider" id="zoomOut">A-</button>
+                    <button class="zoom-btn" id="zoomIn">A+</button>
+                </div>
+
+                <!-- Absolute Key Selector Dropdown -->
+                <div>
+                    <label for="keySelect">Key: </label>
+                    <select id="keySelect" disabled>
+                        <option value="">Select a tune...</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-stage">
+            <div class="chart-card" id="chartCard">
+                <div class="empty-message">Choose a standard from the sidebar to view the chord progression.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chromaticScale = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+
+        let jazzVault = []; 
+        let activeSong = null;
+        let currentZoomLevel = 3; 
+
+        const zoomConfigs = [
+            { cardWidth: "500px", measureHeight: "65px", fontSize: "1.1rem" },
+            { cardWidth: "600px", measureHeight: "75px", fontSize: "1.3rem" },
+            { cardWidth: "650px", measureHeight: "85px", fontSize: "1.45rem" },
+            { cardWidth: "700px", measureHeight: "90px", fontSize: "1.6rem" }, 
+            { cardWidth: "800px", measureHeight: "105px", fontSize: "1.85rem" },
+            { cardWidth: "900px", measureHeight: "120px", fontSize: "2.1rem" },
+            { cardWidth: "1050px", measureHeight: "140px", fontSize: "2.4rem" }
+        ];
+
+        // Dynamic JSON Database Fetcher
+        async function loadJazzDatabase() {
+            try {
+                const response = await fetch('songs.json');
+                jazzVault = await response.json();
+                populateSidebar(jazzVault);
+            } catch (error) {
+                console.error("Error loading playlist data:", error);
+                document.getElementById('chartCard').innerHTML = 
+                    `<div class="empty-message" style="color: red; font-weight: bold;">
+                        Failed to read songs.json file.<br><br> 
+                        1. Ensure the raw contents of 'JazzStandards.json' are copied over.<br>
+                        2. Verify it is named exactly 'songs.json' in this folder.<br>
+                        3. Run this workspace using Live Server!
+                     </div>`;
+            }
+        }
+
+        function cleanRootKey(keyString) {
+            let root = keyString.replace('min', '').replace('-', '').trim();
+            const flatMap = { 'Db':'C#', 'Eb':'D#', 'Gb':'F#', 'Ab':'G#', 'Bb':'A#' };
+            return flatMap[root] || root;
+        }
+
+        function shiftChord(chordText, semitones) {
+            if (!semitones || semitones === 0) return chordText;
+            return chordText.split(' ').map(singleChord => {
+                let match = singleChord.match(/^[A-G][b#]?/);
+                if (!match) return singleChord;
+                let root = match[0];
+                let extension = singleChord.slice(root.length);
+                let currentIndex = chromaticScale.indexOf(cleanRootKey(root));
+                if (currentIndex === -1) return singleChord;
+                let targetIndex = (currentIndex + semitones + 12) % 12;
+                return chromaticScale[targetIndex] + extension;
+            }).join(' ');
+        }
+
+        function setupKeyDropdown(song) {
+            const select = document.getElementById('keySelect');
+            select.innerHTML = ''; select.disabled = false;
+            const songKey = song.Key || "C";
+            const isMinor = songKey.includes('min') || songKey.includes('-');
+            const originClean = cleanRootKey(songKey);
+            const originIndex = chromaticScale.indexOf(originClean);
+
+            chromaticScale.forEach(key => {
+                const option = document.createElement('option');
+                const targetClean = cleanRootKey(key);
+                const targetIndex = chromaticScale.indexOf(targetClean);
+                let offset = targetIndex - originIndex;
+                const displayLabel = key + (isMinor ? '-' : '');
+                option.value = offset;
+                option.innerText = displayLabel;
+                if (targetClean === originClean) option.selected = true;
+                select.appendChild(option);
+            });
+        }
+
+        function buildChart(song, offset) {
+            const container = document.getElementById('chartCard');
+            container.innerHTML = `
+                <div class="chart-header">
+                    <h1>${song.Title}</h1>
+                    <span>${song.Composer || "Unknown"}</span>
+                </div>
+                <div class="grid" id="chartGrid"></div>
+            `;
+            const grid = document.getElementById('chartGrid');
+            
+            let fullChordArray = [];
+
+            if (song.Sections && Array.isArray(song.Sections)) {
+                song.Sections.forEach(section => {
+                    if (section.MainSegment && section.MainSegment.Chords) {
+                        let mainChords = section.MainSegment.Chords.replace(/,/g, '|').split('|');
+                        fullChordArray = fullChordArray.concat(mainChords);
+                    }
+                    if (section.Endings && Array.isArray(section.Endings)) {
+                        section.Endings.forEach(ending => {
+                            if (ending.Chords) {
+                                let endingChords = ending.Chords.replace(/,/g, '|').split('|');
+                                fullChordArray = fullChordArray.concat(endingChords);
+                            }
+                        });
+                    }
+                });
+            }
+
+            fullChordArray = fullChordArray.filter(chord => chord !== null);
+
+            if (fullChordArray.length === 0 || (fullChordArray.length === 1 && fullChordArray[0] === "")) {
+                grid.innerHTML = '<div style="grid-column: span 4; padding: 20px; text-align: center; color: #777;">No chords available for this section blueprint layout.</div>';
+            } else {
+                fullChordArray.forEach(chord => {
+                    const bar = document.createElement('div');
+                    bar.className = 'measure';
+                    
+                    let cleanChord = chord.trim() || "/"; 
+                    
+                    // 1. Compute Key Shifts
+                    let transposedChord = shiftChord(cleanChord, parseInt(offset));
+                    
+                    // 2. --- SHORTHAND CONVERSION MATRIX (Matching IMG_2750.jpg) ---
+                    let stylizedChord = transposedChord
+                        .replace(/Maj7/g, 'Δ7')
+                        .replace(/maj7/g, 'Δ7')
+                        .replace(/m7b5/g, 'ø7')
+                        .replace(/ø7/g, 'ø7')
+                        .replace(/m7/g, '-7')
+                        .replace(/min7/g, '-7')
+                        .replace(/m6/g, '-6')
+                        .replace(/min6/g, '-6')
+                        .replace(/7alt/g, '7b13') // Formats 'alt' as specific extensions 
+                        .replace(/alt/g, '7b13');
+
+                    bar.innerText = stylizedChord;
+                    grid.appendChild(bar);
+                });
+            }
+
+            const songKey = song.Key || "C";
+            const originClean = cleanRootKey(songKey);
+            const originIndex = chromaticScale.indexOf(originClean);
+            const activeIndex = (originIndex + parseInt(offset) + 12) % 12;
+            const activeLabel = chromaticScale[activeIndex] + (songKey.includes('min') || songKey.includes('-') ? '-' : '');
+            
+            document.getElementById('viewTitle').innerText = `${song.Title} (${activeLabel})`;
+            applyZoomStyles();
+        }
+
+        function applyZoomStyles() {
+            const config = zoomConfigs[currentZoomLevel];
+            const card = document.getElementById('chartCard');
+            if (!card || !document.getElementById('chartGrid')) return;
+            card.style.maxWidth = config.cardWidth;
+            document.querySelectorAll('.measure').forEach(el => {
+                el.style.height = config.measureHeight;
+                el.style.fontSize = config.fontSize;
+            });
+        }
+
+        function populateSidebar(songs) {
+            const list = document.getElementById('songList');
+            list.innerHTML = '';
+            songs.forEach(song => {
+                const li = document.createElement('li');
+                li.className = 'song-item';
+                if (activeSong && activeSong.Title === song.Title) li.className += ' active';
+                li.innerText = song.Title;
+                li.onclick = () => {
+                    activeSong = song;
+                    setupKeyDropdown(song);
+                    document.querySelectorAll('.song-item').forEach(el => el.classList.remove('active'));
+                    li.classList.add('active');
+                    buildChart(song, 0);
+                };
+                list.appendChild(li);
+            });
+        }
+
+        const toggleSwitch = document.getElementById('checkbox');
+        toggleSwitch.addEventListener('change', (e) => {
+            document.documentElement.setAttribute('data-theme', e.target.checked ? 'dark' : 'light');
+        });
+
+        document.getElementById('zoomIn').onclick = () => { if (currentZoomLevel < zoomConfigs.length - 1) { currentZoomLevel++; applyZoomStyles(); } };
+        document.getElementById('zoomOut').onclick = () => { if (currentZoomLevel > 0) { currentZoomLevel--; applyZoomStyles(); } };
+        
+        document.getElementById('searchBar').oninput = (e) => {
+            const value = e.target.value.toLowerCase();
+            const filtered = jazzVault.filter(s => s.Title.toLowerCase().includes(value));
+            populateSidebar(filtered);
+        };
+        
+        document.getElementById('keySelect').onchange = (e) => { if (activeSong) buildChart(activeSong, e.target.value); };
+
+        loadJazzDatabase();
+    </script>
+</body>
+</html>
