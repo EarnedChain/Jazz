@@ -130,21 +130,78 @@
             gap: 20px;
         }
 
-        .controls select {
-            padding: 8px 12px;
+        /* --- TESLA COMPATIBLE DROPDOWN ENGINE --- */
+        .custom-dropdown {
+            position: relative;
+            display: inline-block;
             font-size: 1rem;
+            user-select: none;
+        }
+
+        .dropdown-trigger {
+            padding: 8px 32px 8px 12px;
             border-radius: 4px;
             background-color: var(--card-color);
             color: var(--text-color);
             border: 1px solid var(--line-color);
             cursor: pointer;
+            min-width: 90px;
+            position: relative;
         }
 
-        /* Bypasses mobile WebKit locks using responsive styles instead of rigid properties */
-        select.not-ready {
+        /* Replaces native select arrows with a responsive layout element */
+        .dropdown-trigger::after {
+            content: "▼";
+            font-size: 0.7em;
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            opacity: 0.6;
+        }
+
+        .dropdown-menu-list {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            background-color: var(--card-color);
+            border: 1px solid var(--line-color);
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 1000;
+            max-height: 250px;
+            overflow-y: auto;
+            min-width: 130px;
+            margin: 4px 0 0 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .dropdown-menu-list.show {
+            display: block;
+        }
+
+        .dropdown-option {
+            padding: 10px 14px;
+            cursor: pointer;
+            color: var(--text-color);
+            transition: background-color 0.1s;
+        }
+
+        .dropdown-option:hover {
+            background-color: var(--hover-color);
+        }
+
+        .dropdown-option.selected {
+            background-color: var(--active-color);
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        .custom-dropdown.not-ready {
             pointer-events: none;
             opacity: 0.5;
-            cursor: not-allowed;
         }
 
         /* Zoom Utility Buttons */
@@ -317,7 +374,6 @@
             transition: font-size 0.2s ease, height 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
         }
 
-        /* Quarter Note Downsizing style formatting rule */
         .quarter-chord {
             font-size: 0.75em;
             opacity: 0.85;
@@ -334,7 +390,6 @@
 </head>
 <body>
 
-    <!-- Sidebar Navigation -->
     <div class="sidebar">
         <div class="search-box">
             <input type="text" id="searchBar" placeholder="Search jazz standards...">
@@ -342,12 +397,10 @@
         <ul class="song-list" id="songList"></ul>
     </div>
 
-    <!-- Viewer Viewport -->
     <div class="viewer">
         <div class="top-bar">
             <h2 id="viewTitle">Jazz Vault Viewer</h2>
             <div class="controls">
-                <!-- Dark Mode Slider Toggle -->
                 <div class="theme-switch-wrapper">
                     <span class="theme-label">Dark Mode</span>
                     <label class="theme-switch" for="checkbox">
@@ -356,18 +409,17 @@
                     </label>
                 </div>
 
-                <!-- Text Zoom Utility -->
                 <div class="zoom-panel">
                     <button class="zoom-btn divider" id="zoomOut">A-</button>
                     <button class="zoom-btn" id="zoomIn">A+</button>
                 </div>
 
-                <!-- Absolute Key Selector Dropdown -->
-                <div>
-                    <label for="keySelect">Key: </label>
-                    <select id="keySelect">
-                        <option value="">Select a tune...</option>
-                    </select>
+                <div class="custom-dropdown not-ready" id="keyDropdownContainer">
+                    <label style="font-size: 0.95rem; margin-right: 4px;">Key: </label>
+                    <div class="custom-dropdown" style="display: inline-block;">
+                        <div class="dropdown-trigger" id="dropdownTrigger">Select a tune...</div>
+                        <ul class="dropdown-menu-list" id="dropdownMenu"></ul>
+                    </div>
                 </div>
             </div>
         </div>
@@ -384,6 +436,7 @@
 
         let jazzVault = []; 
         let activeSong = null;
+        let selectedOffset = 0;
         let currentZoomLevel = 3; 
 
         const zoomConfigs = [
@@ -433,12 +486,24 @@
             }).join(' ');
         }
 
+        // --- NEW TESLA KEY DROP-DOWN ENGINE INITIALIZATION ---
+        const trigger = document.getElementById('dropdownTrigger');
+        const menu = document.getElementById('dropdownMenu');
+        const container = document.getElementById('keyDropdownContainer');
+
+        trigger.onclick = (e) => {
+            e.stopPropagation();
+            menu.classList.toggle('show');
+        };
+
+        // Closes panel cleanly if clicking outside on touch viewport stages
+        window.onclick = () => {
+            menu.classList.remove('show');
+        };
+
         function setupKeyDropdown(song) {
-            const select = document.getElementById('keySelect');
-            select.innerHTML = ''; 
-            
-            // Fires class removals to unlock mobile click registers flawlessly
-            select.classList.remove('not-ready');
+            menu.innerHTML = ''; 
+            container.classList.remove('not-ready');
 
             const songKey = song.Key || "C";
             const isMinor = songKey.includes('min') || songKey.includes('-');
@@ -446,15 +511,34 @@
             const originIndex = chromaticScale.indexOf(originClean);
 
             chromaticScale.forEach(key => {
-                const option = document.createElement('option');
+                const li = document.createElement('li');
+                li.className = 'dropdown-option';
+                
                 const targetClean = cleanRootKey(key);
                 const targetIndex = chromaticScale.indexOf(targetClean);
                 let offset = targetIndex - originIndex;
                 const displayLabel = key + (isMinor ? '-' : '');
-                option.value = offset;
-                option.innerText = displayLabel;
-                if (targetClean === originClean) option.selected = true;
-                select.appendChild(option);
+                
+                li.innerText = displayLabel;
+                li.setAttribute('data-offset', offset);
+
+                if (targetClean === originClean) {
+                    li.classList.add('selected');
+                    trigger.innerText = displayLabel;
+                    selectedOffset = offset;
+                }
+
+                li.onclick = (e) => {
+                    e.stopPropagation();
+                    document.querySelectorAll('.dropdown-option').forEach(el => el.classList.remove('selected'));
+                    li.classList.add('selected');
+                    trigger.innerText = displayLabel;
+                    menu.classList.remove('show');
+                    selectedOffset = offset;
+                    if (activeSong) buildChart(activeSong, offset);
+                };
+
+                menu.appendChild(li);
             });
         }
 
@@ -498,7 +582,6 @@
                         });
                     }
 
-                    // Split strictly by vertical pipes (|) to build the measures first
                     let measureArray = rawText.split('|').map(m => m.trim()).filter(m => m !== "");
                     if (measureArray.length === 0) return;
 
@@ -517,7 +600,6 @@
                         const bar = document.createElement('div');
                         bar.className = 'measure';
                         
-                        // Read commas OR standard spaces as internal half-measure chords inside the bar
                         let internalChords = measureText.split(/[,\s]+/).filter(c => c !== "");
                         if (internalChords.length === 0) {
                             bar.innerText = "/";
@@ -525,7 +607,6 @@
                             let processedChords = internalChords.map(stylize);
                             
                             if (processedChords.length === 3) {
-                                // Handles specific 3-chord bars as an intuitive 1/2, 1/4, 1/4 proportion sequence
                                 bar.innerHTML = `${processedChords[0]}<span class="quarter-chord">${processedChords[1]}</span><span class="quarter-chord">${processedChords[2]}</span>`;
                             } else if (processedChords.length > 1) {
                                 bar.innerText = processedChords.join('  ');
@@ -574,7 +655,7 @@
                     setupKeyDropdown(song);
                     document.querySelectorAll('.song-item').forEach(el => el.classList.remove('active'));
                     li.classList.add('active');
-                    buildChart(song, 0);
+                    buildChart(song, selectedOffset);
                 };
                 list.appendChild(li);
             });
@@ -593,11 +674,6 @@
             const filtered = jazzVault.filter(s => s.Title.toLowerCase().includes(value));
             populateSidebar(filtered);
         };
-        
-        document.getElementById('keySelect').onchange = (e) => { if (activeSong) buildChart(activeSong, e.target.value); };
-
-        // Attach baseline lock state configuration on file mount init
-        document.getElementById('keySelect').classList.add('not-ready');
 
         loadJazzDatabase();
     </script>
