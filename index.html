@@ -140,6 +140,13 @@
             cursor: pointer;
         }
 
+        /* Bypasses mobile WebKit locks using responsive styles instead of rigid properties */
+        select.not-ready {
+            pointer-events: none;
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         /* Zoom Utility Buttons */
         .zoom-panel {
             display: flex;
@@ -310,8 +317,7 @@
             transition: font-size 0.2s ease, height 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
         }
 
-        /* --- QUARTER NOTE LOWER MATRIX CLASS --- */
-        /* Targets the 1/4 measure chords to render smaller dynamically */
+        /* Quarter Note Downsizing style formatting rule */
         .quarter-chord {
             font-size: 0.75em;
             opacity: 0.85;
@@ -328,6 +334,7 @@
 </head>
 <body>
 
+    <!-- Sidebar Navigation -->
     <div class="sidebar">
         <div class="search-box">
             <input type="text" id="searchBar" placeholder="Search jazz standards...">
@@ -335,10 +342,12 @@
         <ul class="song-list" id="songList"></ul>
     </div>
 
+    <!-- Viewer Viewport -->
     <div class="viewer">
         <div class="top-bar">
             <h2 id="viewTitle">Jazz Vault Viewer</h2>
             <div class="controls">
+                <!-- Dark Mode Slider Toggle -->
                 <div class="theme-switch-wrapper">
                     <span class="theme-label">Dark Mode</span>
                     <label class="theme-switch" for="checkbox">
@@ -347,14 +356,16 @@
                     </label>
                 </div>
 
+                <!-- Text Zoom Utility -->
                 <div class="zoom-panel">
                     <button class="zoom-btn divider" id="zoomOut">A-</button>
                     <button class="zoom-btn" id="zoomIn">A+</button>
                 </div>
 
+                <!-- Absolute Key Selector Dropdown -->
                 <div>
                     <label for="keySelect">Key: </label>
-                    <select id="keySelect" disabled>
+                    <select id="keySelect">
                         <option value="">Select a tune...</option>
                     </select>
                 </div>
@@ -424,7 +435,11 @@
 
         function setupKeyDropdown(song) {
             const select = document.getElementById('keySelect');
-            select.innerHTML = ''; select.disabled = false;
+            select.innerHTML = ''; 
+            
+            // Fires class removals to unlock mobile click registers flawlessly
+            select.classList.remove('not-ready');
+
             const songKey = song.Key || "C";
             const isMinor = songKey.includes('min') || songKey.includes('-');
             const originClean = cleanRootKey(songKey);
@@ -483,6 +498,7 @@
                         });
                     }
 
+                    // Split strictly by vertical pipes (|) to build the measures first
                     let measureArray = rawText.split('|').map(m => m.trim()).filter(m => m !== "");
                     if (measureArray.length === 0) return;
 
@@ -501,18 +517,17 @@
                         const bar = document.createElement('div');
                         bar.className = 'measure';
                         
+                        // Read commas OR standard spaces as internal half-measure chords inside the bar
                         let internalChords = measureText.split(/[,\s]+/).filter(c => c !== "");
                         if (internalChords.length === 0) {
                             bar.innerText = "/";
                         } else {
                             let processedChords = internalChords.map(stylize);
                             
-                            // --- RHYTHMIC COUNTER FALLBACK MATRIX ---
                             if (processedChords.length === 3) {
-                                // If 3 chords are packed into a measure, force a 1/2, 1/4, 1/4 structural build
+                                // Handles specific 3-chord bars as an intuitive 1/2, 1/4, 1/4 proportion sequence
                                 bar.innerHTML = `${processedChords[0]}<span class="quarter-chord">${processedChords[1]}</span><span class="quarter-chord">${processedChords[2]}</span>`;
                             } else if (processedChords.length > 1) {
-                                // Default spacing for half-measure pairs
                                 bar.innerText = processedChords.join('  ');
                             } else {
                                 bar.innerText = processedChords[0];
@@ -580,6 +595,9 @@
         };
         
         document.getElementById('keySelect').onchange = (e) => { if (activeSong) buildChart(activeSong, e.target.value); };
+
+        // Attach baseline lock state configuration on file mount init
+        document.getElementById('keySelect').classList.add('not-ready');
 
         loadJazzDatabase();
     </script>
