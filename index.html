@@ -17,7 +17,6 @@
             --accent-color: #1a73e8;
             --hover-color: #f1f3f5;
             --active-color: #e8f0fe;
-            /* Real Book casual styling font fallback */
             --chord-font: "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive, sans-serif;
         }
 
@@ -251,7 +250,7 @@
             align-items: flex-end;
             border-bottom: 2px solid var(--border-color);
             padding-bottom: 8px;
-            margin-bottom: 24px;
+            margin-bottom: 12px;
             transition: border-color 0.3s ease;
         }
 
@@ -266,7 +265,28 @@
             color: var(--sub-text);
         }
 
-        /* 4-Bar Grid Blueprint layout */
+        /* --- SECTION BOX CONTROLLER --- */
+        .section-container {
+            margin-top: 24px;
+            position: relative;
+        }
+
+        /* Real Book Boxed Letter Badges */
+        .section-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border: 2px solid var(--border-color);
+            font-weight: bold;
+            font-size: 1rem;
+            margin-bottom: 8px;
+            background-color: var(--card-color);
+            border-radius: 4px;
+        }
+
+        /* 4-Bar Grid Blueprint layout, applied per section */
         .grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -282,11 +302,12 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: var(--chord-font); /* Uses Real Book shorthand font styles */
+            font-family: var(--chord-font);
             font-size: 1.6rem;
             font-weight: 600;
             letter-spacing: -0.5px;
             background: var(--card-color);
+            white-space: pre;
             transition: font-size 0.2s ease, height 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
         }
 
@@ -300,7 +321,6 @@
 </head>
 <body>
 
-    <!-- Sidebar Navigation -->
     <div class="sidebar">
         <div class="search-box">
             <input type="text" id="searchBar" placeholder="Search jazz standards...">
@@ -308,12 +328,10 @@
         <ul class="song-list" id="songList"></ul>
     </div>
 
-    <!-- Viewer Viewport -->
     <div class="viewer">
         <div class="top-bar">
             <h2 id="viewTitle">Jazz Vault Viewer</h2>
             <div class="controls">
-                <!-- Dark Mode Slider Toggle -->
                 <div class="theme-switch-wrapper">
                     <span class="theme-label">Dark Mode</span>
                     <label class="theme-switch" for="checkbox">
@@ -322,13 +340,11 @@
                     </label>
                 </div>
 
-                <!-- Text Zoom Utility -->
                 <div class="zoom-panel">
                     <button class="zoom-btn divider" id="zoomOut">A-</button>
                     <button class="zoom-btn" id="zoomIn">A+</button>
                 </div>
 
-                <!-- Absolute Key Selector Dropdown -->
                 <div>
                     <label for="keySelect">Key: </label>
                     <select id="keySelect" disabled>
@@ -362,7 +378,6 @@
             { cardWidth: "1050px", measureHeight: "140px", fontSize: "2.4rem" }
         ];
 
-        // Dynamic JSON Database Fetcher
         async function loadJazzDatabase() {
             try {
                 const response = await fetch('songs.json');
@@ -428,58 +443,74 @@
                     <h1>${song.Title}</h1>
                     <span>${song.Composer || "Unknown"}</span>
                 </div>
-                <div class="grid" id="chartGrid"></div>
+                <div id="sectionsRoot"></div>
             `;
-            const grid = document.getElementById('chartGrid');
-            
-            let fullChordArray = [];
+            const sectionsRoot = document.getElementById('sectionsRoot');
 
-            if (song.Sections && Array.isArray(song.Sections)) {
-                song.Sections.forEach(section => {
-                    if (section.MainSegment && section.MainSegment.Chords) {
-                        let mainChords = section.MainSegment.Chords.replace(/,/g, '|').split('|');
-                        fullChordArray = fullChordArray.concat(mainChords);
-                    }
-                    if (section.Endings && Array.isArray(section.Endings)) {
-                        section.Endings.forEach(ending => {
-                            if (ending.Chords) {
-                                let endingChords = ending.Chords.replace(/,/g, '|').split('|');
-                                fullChordArray = fullChordArray.concat(endingChords);
-                            }
-                        });
-                    }
-                });
+            function stylize(chordText) {
+                if (!chordText || chordText === "/") return "/";
+                let transposed = shiftChord(chordText, parseInt(offset));
+                return transposed
+                    .replace(/By/g, 'B')
+                    .replace(/Maj7/g, 'Δ7')
+                    .replace(/maj7/g, 'Δ7')
+                    .replace(/m7b5/g, 'ø7')
+                    .replace(/ø7/g, 'ø7')
+                    .replace(/m7/g, '-7')
+                    .replace(/min7/g, '-7')
+                    .replace(/m6/g, '-6')
+                    .replace(/min6/g, '-6')
+                    .replace(/7alt/g, '7b13')
+                    .replace(/alt/g, '7b13');
             }
 
-            fullChordArray = fullChordArray.filter(chord => chord !== null);
+            // Fallback alphabet array for indexing section letters
+            const sectionLetters = ["A", "B", "C", "D", "E"];
 
-            if (fullChordArray.length === 0 || (fullChordArray.length === 1 && fullChordArray[0] === "")) {
-                grid.innerHTML = '<div style="grid-column: span 4; padding: 20px; text-align: center; color: #777;">No chords available for this section blueprint layout.</div>';
-            } else {
-                fullChordArray.forEach(chord => {
-                    const bar = document.createElement('div');
-                    bar.className = 'measure';
+            if (song.Sections && Array.isArray(song.Sections)) {
+                song.Sections.forEach((section, index) => {
+                    // Pull out chords from the section segment text string
+                    let rawText = (section.MainSegment && section.MainSegment.Chords) ? section.MainSegment.Chords : "";
                     
-                    let cleanChord = chord.trim() || "/"; 
-                    
-                    // 1. Compute Key Shifts
-                    let transposedChord = shiftChord(cleanChord, parseInt(offset));
-                    
-                    // 2. --- SHORTHAND CONVERSION MATRIX (Matching IMG_2750.jpg) ---
-                    let stylizedChord = transposedChord
-                        .replace(/Maj7/g, 'Δ7')
-                        .replace(/maj7/g, 'Δ7')
-                        .replace(/m7b5/g, 'ø7')
-                        .replace(/ø7/g, 'ø7')
-                        .replace(/m7/g, '-7')
-                        .replace(/min7/g, '-7')
-                        .replace(/m6/g, '-6')
-                        .replace(/min6/g, '-6')
-                        .replace(/7alt/g, '7b13') // Formats 'alt' as specific extensions 
-                        .replace(/alt/g, '7b13');
+                    // Grab any alternate endings appended to this specific section segment block
+                    if (section.Endings && Array.isArray(section.Endings)) {
+                        section.Endings.forEach(ending => {
+                            if (ending.Chords) rawText += "|" + ending.Chords;
+                        });
+                    }
 
-                    bar.innerText = stylizedChord;
-                    grid.appendChild(bar);
+                    let measureArray = rawText.split('|').map(m => m.trim()).filter(m => m !== "");
+                    if (measureArray.length === 0) return;
+
+                    // --- GENERATE CLEAN ISOLATED BLOCK WRAPPERS ---
+                    const sectionWrapper = document.createElement('div');
+                    sectionWrapper.className = 'section-container';
+
+                    // Set up the high-visibility boxed letter badge
+                    const badgeLetter = section.Label || sectionLetters[index] || "A";
+                    sectionWrapper.innerHTML = `
+                        <div class="section-badge">${badgeLetter}</div>
+                        <div class="grid"></div>
+                    `;
+
+                    const grid = sectionWrapper.querySelector('.grid');
+
+                    // Populate individual measure blocks inside this section's grid container
+                    measureArray.forEach(measureText => {
+                        const bar = document.createElement('div');
+                        bar.className = 'measure';
+                        
+                        let internalChords = measureText.split(/[,\s]+/).filter(c => c !== "");
+                        if (internalChords.length === 0) {
+                            bar.innerText = "/";
+                        } else {
+                            let processedChords = internalChords.map(stylize);
+                            bar.innerText = processedChords.length > 1 ? processedChords.join('  ') : processedChords[0];
+                        }
+                        grid.appendChild(bar);
+                    });
+
+                    sectionsRoot.appendChild(sectionWrapper);
                 });
             }
 
@@ -496,7 +527,7 @@
         function applyZoomStyles() {
             const config = zoomConfigs[currentZoomLevel];
             const card = document.getElementById('chartCard');
-            if (!card || !document.getElementById('chartGrid')) return;
+            if (!card) return;
             card.style.maxWidth = config.cardWidth;
             document.querySelectorAll('.measure').forEach(el => {
                 el.style.height = config.measureHeight;
